@@ -1,0 +1,64 @@
+# LongerDaysMod
+
+**Mais 12 minutos por dia para seus Sims.** Na velocidade normal, um dia de 24 horas em *The Sims 4* passa de 36 para **48 minutos reais**. Dá tempo de preparar o café, cuidar da horta ou conversar com a família antes do trabalho.
+
+**[↓ Baixar o mod 1.0 para PC](https://github.com/vss-vinicius/LongerDaysMod/raw/refs/heads/main/LongerDaysMod.ts4script)** · [Pacote completo em ZIP](https://github.com/vss-vinicius/LongerDaysMod/releases/download/v1.0/LongerDaysMod_v1.0.zip) · [Página do mod](https://vss-vinicius.github.io/LongerDaysMod/) · [Relatar um problema](https://github.com/vss-vinicius/LongerDaysMod/issues)
+
+O primeiro link baixa o arquivo `LongerDaysMod.ts4script` pronto para instalar. O ZIP é opcional e inclui o mesmo arquivo, as instruções, o código-fonte e os testes.
+
+## O que muda no jogo
+
+| Velocidade do jogo | Dia sem o mod | Dia com o mod |
+| :--- | ---: | ---: |
+| 1 · Normal | 36 min | **48 min** |
+| 2 · Rápida | 12 min | **16 min** |
+| 3 · Ultrarrápida | cerca de 5 min 09 s | **cerca de 6 min 51 s** |
+
+Valores de referência sem pausas, carregamentos ou mudanças de velocidade. Na velocidade 1, **uma hora Sim dura dois minutos reais**.
+
+- **Todos os saves.** O mod entra em ação ao carregar uma partida nova ou existente. O nome do save pode ser qualquer um.
+- **Ações do dia a dia.** O mod compensa temporizadores e taxas de progresso para manter muitas interações próximas da duração original. Trabalho e escola seguem o calendário. Algumas animações podem demorar cerca de 1% a mais, e trajetos e ações autônomas podem variar.
+- **TV e computador.** Ao acelerar o tempo, o mod desliga o filtro de distorção em telas compatíveis, inclusive se o vídeo já estava passando. O jogo controla o som e o ritmo de reprodução. A velocidade exata de 1x para cada vídeo ainda precisa de confirmação visual.
+
+## Como instalar ou atualizar
+
+1. Feche o jogo e faça uma cópia dos seus saves. Evite combinar o LongerDaysMod com outro mod que altere a velocidade do relógio.
+2. [Baixe o script](https://github.com/vss-vinicius/LongerDaysMod/raw/refs/heads/main/LongerDaysMod.ts4script). Se preferir o ZIP, extraia dele apenas `LongerDaysMod.ts4script`. **Mantenha o próprio arquivo .ts4script compactado.**
+3. Abra a pasta `Documentos\Electronic Arts\The Sims 4\Mods`. Se usava uma versão anterior, retire `Dia48_Vini.ts4script` e substitua qualquer cópia antiga de `LongerDaysMod.ts4script`. Deixe apenas uma versão instalada.
+4. Coloque `LongerDaysMod.ts4script` diretamente na pasta `Mods`.
+5. Em **Opções de Jogo → Outros**, habilite o conteúdo personalizado e as modificações de script. Aplique as alterações, feche o jogo e abra novamente.
+
+## Como usar
+
+Carregue uma família e jogue normalmente. A ativação é automática. Ao abrir uma partida antiga pela primeira vez, confira a hora e os compromissos antes de gravar sobre o original.
+
+Para conferir o funcionamento, pressione **Ctrl + Shift + C** durante uma partida e digite um dos comandos opcionais.
+
+| Comando | Para que serve |
+| :--- | :--- |
+| `longerdaysmod.status` | Exibe a versão, o estado do mod, a duração calculada do dia e os contadores de vídeo. |
+| `longerdaysmod.medir` | Inicia uma medição. Deixe passar uma hora Sim em velocidade 1, sem pausar nem viajar. Repita o comando. O resultado esperado é de cerca de 120 segundos reais. |
+
+**Para desinstalar**, feche o jogo, retire o arquivo da pasta `Mods` e abra o jogo novamente. Confira o horário e a agenda antes de salvar.
+
+## Compatibilidade e suporte
+
+A versão 1.0 passou por 1.845 verificações fora do jogo com arquivos da versão **1.130.60.1030 para PC**. Essas verificações incluem simulações e repetições. Elas não cobrem todas as expansões, combinações de mods ou o resultado visual no jogo.
+
+[Detalhes dos testes](Fonte/VALIDACAO.txt) · [Código do mod](Fonte/longerdaysmod.py) · [Testes](Fonte/test37.py)
+
+Se encontrar um problema, [abra uma issue](https://github.com/vss-vinicius/LongerDaysMod/issues/new) com a versão do jogo, o resultado de `longerdaysmod.status` e os passos para reproduzir o erro.
+
+<details>
+<summary>Verificar os arquivos por SHA-256</summary>
+
+| Arquivo | SHA-256 |
+| --- | --- |
+| `LongerDaysMod.ts4script` | `0e3babc611ba3df86d35ab745f47cbefc6857210629b457837b55ed2178e5d34` |
+| `LongerDaysMod_v1.0.zip` | `56f92267625890a1f6c2c11c3e08c649a080cb87fe91348fa095b8518945a523` |
+
+</details>
+
+---
+
+Mod independente de [@vss-vinicius](https://github.com/vss-vinicius) para *The Sims 4*. Sem vínculo oficial com a Electronic Arts ou a Maxis.

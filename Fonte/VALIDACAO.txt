@@ -1,0 +1,43 @@
+LongerDaysMod 1.0 • Validação técnica fora do jogo
+
+Ambiente de referência
+
+The Sims 4 para PC 1.130.60.1030 e Python 3.7.0. O arquivo .ts4script
+contém só longerdaysmod.pyc. O teste usa o importador de scripts do jogo
+na etapa de construção e carrega o arquivo instalável para os testes.
+Nenhum recurso da EA ou de mod de terceiros é redistribuído.
+
+Imagem
+
+VideoPlaylist.get_protocol_msg devolve uma mensagem VideoSetPlaylist.
+Quando a distorção começa acima da velocidade normal, a função do mod
+define distortion_speed como 0, a opção do jogo que desliga o efeito.
+Essa configuração vale para NORMAL e LIGHT_OVERLAY. Não há mudança no
+tipo de exibição, nos clipes, no áudio, nas repetições, na versão da lista,
+na fila, nos tempos das ações ou na velocidade da simulação por essa função.
+Ao sair da partida, o mod restaura os métodos que ainda controla.
+
+Os testes usam a construção de listas, os métodos de distribuição e as
+mensagens de protocolo da instalação local. Um leitor independente verifica
+o campo 6 e os identificadores de clipe nos bytes emitidos. Foram incluídos
+os identificadores de navegação, conversa, Blicblock e Sims Forever.
+O cenário verifica listas abertas em 1x antes de acelerar e listas iniciadas
+em velocidade rápida, troca de canal, adição e remoção de clipes, repetição,
+projeção e som. Serviços nativos e o receptor gráfico foram simulados.
+
+Resultados e limites
+
+Foram executadas 1.845 verificações com 53 funções e métodos locais, além
+de 50 mil passos com pausas e mudanças de velocidade. As verificações
+incluem repetições. Os testes cobrem também progresso, duração das ações,
+horários de carreira, carga de partida, viagens e retorno ao menu.
+O teste não reproduz imagens, mede FPS ou executa o cliente do jogo.
+O efeito visual e a velocidade final de reprodução permanecem sem aferição.
+
+Para repetir, use Python 3.7 compatível com o bytecode do jogo. Extraia o
+ZIP fora de Mods e, na pasta que contém o instalável, execute
+
+python Fonte\test37.py "CAMINHO DO JOGO\Data\Simulation\Gameplay\simulation.zip"
+
+O roteiro procura core.zip e Game\Bin\Python\generated.zip na mesma
+instalação. Ele não abre saves nem inicia o The Sims 4.
