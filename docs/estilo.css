@@ -30,8 +30,8 @@ em{font-family:Georgia,"Times New Roman",serif;font-weight:500;letter-spacing:-.
 .lead{font-size:clamp(17px,1.43vw,20px);max-width:27em;line-height:1.55}
 strong{color:var(--ink)}
 .actions{gap:30px;margin:32px 0 16px;flex-wrap:wrap}
-.primary{background:var(--pine);color:white;border-radius:100px;gap:12px;padding:15px 29px;font-weight:720;transition:background .15s,transform .15s}
-.primary:hover{background:var(--ink);transform:translateY(-2px)}
+.actions .primary{background:var(--pine);color:white;border-radius:100px;gap:12px;padding:15px 29px;font-weight:720;transition:background .15s,transform .15s}
+.actions .primary:hover{background:var(--ink);transform:translateY(-2px)}
 .secondary span{margin-left:3px}
 .small,.note{font-size:14px}
 .small a{font-weight:600}
