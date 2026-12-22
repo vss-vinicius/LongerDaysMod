@@ -225,13 +225,13 @@ class ScreenOwner:
         self.resent=0
     def _resend_video_playlist(self):
         self.resent+=1
-def screen(threshold=2,display=0):
+def screen(threshold=2,display=0,mute=2,replacement=77371):
     component=VideoComponent()
     component.owner=ScreenOwner()
     component.video_display_type=display
-    component.mute_speed=2
+    component.mute_speed=mute
     component.distortion_speed=threshold
-    component.speed_audio_clip_replacement=N(instance=77371)
+    component.speed_audio_clip_replacement=N(instance=replacement) if replacement is not None else None
     return component
 def wire_fields(data):
     # Independent reader for varints and embedded keys of VideoSetPlaylist.
@@ -262,14 +262,17 @@ def transmitted(playlist):
     assert len(output)==1 and output[0][0]==protocol_constants.VIDEO_SET_PLAYLIST
     actual=op.protocol_msg
     fields=list(wire_fields(output[0][1]))
-    assert dict(fields)[6]==actual.distortion_speed
+    wire=dict(fields)
+    assert wire[5]==actual.mute_speed and wire[6]==actual.distortion_speed
+    assert (7 in wire)==actual.HasField('speed_audio_clip_replacement')
+    if 7 in wire:assert wire[7]==actual.speed_audio_clip_replacement
     assert [dict(wire_fields(k))[3] for f,k in fields if f==2]==[c.instance for c in actual.clip_keys]
     return actual
 base_video=VideoPlaylist.get_protocol_msg
 sys.path.insert(0,os.path.join(base_dir,'LongerDaysMod.ts4script'))
 import longerdaysmod as d
 assert '.ts4script' in d.__file__
-assert d.VERSION=='1.0'
+assert d.VERSION=='1.1'
 assert set(registered)=={'longerdaysmod.status','longerdaysmod.medir','dia48.status','dia48.medir'}
 assert registered['dia48.status'] is registered['longerdaysmod.status']
 assert registered['dia48.medir'] is registered['longerdaysmod.medir']
@@ -296,12 +299,49 @@ check(advance(2160000)==dt.sim_ticks_per_day(),'vanilla day in 36 minutes')
 tv=screen()
 tv.set_video_clips([ClipKey(1)],True)
 check(transmitted(tv.owner.video_playlist).distortion_speed==2,'base distortion at SPEED2')
+base_sent=transmitted(tv.owner.video_playlist)
+check(base_sent.mute_speed==2 and base_sent.speed_audio_clip_replacement==77371,'original fast-forward mute and replacement')
 d.status()
 check('ATIVO EM TODAS' not in commands_out[-1],'status inactive')
 stop()
 check(gsm.start_services(Save('Minha familia'))==123,'preserve return')
 check(d._active() and sent[-1].endswith(' 33'),'untagged game')
 check(advance(2880000)==dt.sim_ticks_per_day(),'48 minutes without prefix')
+def client_message(playlist):
+    expected=base_video(playlist)
+    if expected.distortion_speed>1:expected.distortion_speed=0
+    if expected.mute_speed>1:
+        expected.mute_speed=0
+        expected.ClearField('speed_audio_clip_replacement')
+    return expected
+for display_type in (0,1):
+    for mute in (0,1,2,3,4,5):
+        for distortion in (0,1,2,3,5):
+            for replacement in (None,0,0xe00000000000dce1):
+                tv_case=screen(distortion,display_type,mute,replacement)
+                tv_case.set_video_clips([ClipKey(2341)],True)
+                playlist=tv_case.owner.video_playlist
+                pristine=base_video(playlist).SerializeToString()
+                stats=d._video_counts.copy()
+                result=transmitted(playlist)
+                # Check each threshold separately, including unmuted/no-effect
+                # screens and clips that were already silent at normal speed.
+                fields=dict(wire_fields(result.SerializeToString()))
+                check(fields[5]==(mute if mute in (0,1) else 0),'serialized audio threshold')
+                check(fields[6]==(distortion if distortion in (0,1) else 0),'serialized picture threshold')
+                if mute in (0,1) and replacement is not None:
+                    check(7 in fields and fields[7]==replacement,'preserve normal-speed replacement')
+                else:
+                    check(7 not in fields,'no synthetic fast-forward sound in payload')
+                check(result.SerializeToString()==client_message(playlist).SerializeToString(),'all other fields intact')
+                check(base_video(playlist).SerializeToString()==pristine,'no changes to source playlist')
+                check(d._video_counts==dict(received=stats['received']+1,picture=stats['picture']+int(distortion>1),
+                                           audio=stats['audio']+int(mute>1)),'independent picture and sound counters')
+unrelated=screen(2,99)
+unrelated.set_video_clips([ClipKey(20)])
+plist=unrelated.owner.video_playlist
+check(transmitted(plist).SerializeToString()==base_video(plist).SerializeToString(),'unknown display ignored')
+phase('independent sound, picture, optional replacement, original mute and projection')
 for screen_mode in (0,1):
     for threshold in (0,1,2,3,5):
         for mode in (0,1,2,3,5):
@@ -317,12 +357,12 @@ for screen_mode in (0,1):
                     monitor.speed_audio_clip_replacement=None
                     monitor.set_video_clips([ClipKey(35)],True,True)
                 playlist=monitor.owner.video_playlist
-                expected=base_video(playlist)
-                if threshold>1:expected.distortion_speed=0
+                expected=client_message(playlist)
                 actual=transmitted(playlist)
                 check(actual.SerializeToString()==expected.SerializeToString(),'all wire fields, including sound and overlay')
                 check(playlist.distortion_speed==threshold and monitor.distortion_speed==threshold,'no change to object or playlist')
                 check(actual.distortion_speed==(0 if threshold>1 else threshold),'fast forward only')
+                check(actual.mute_speed==0 and not actual.HasField('speed_audio_clip_replacement'),'no mute or static after clip update')
                 check([x.instance for x in actual.clip_keys]==[[31],[31,33],[35]][i],'untouched clips')
             check(monitor.owner.resent==1,'exactly one append and no forced restarts')
             check((int(g.now()),g.current_clock_speed_scale())==before,'clock unchanged by screen')
@@ -332,6 +372,7 @@ sent_at_normal=transmitted(tv.owner.video_playlist)
 for mode in (2,3,5,0,1,3,2,1):
     g._clock_speed=mode
     check(sent_at_normal.distortion_speed==0,'no fast filter on a playlist opened at 1x')
+    check(sent_at_normal.mute_speed==0 and not sent_at_normal.HasField('speed_audio_clip_replacement'),'no fast mute on a playlist opened at 1x')
     check(transmitted(tv.owner.video_playlist).SerializeToString()==sent_at_normal.SerializeToString(),'no playlist rewrites on speed change')
 for key in (0x6235ef26af73e7dc,0x661fa0711fde2827,0xc2ad4110e74bb6e5,0xf13a0e5abf5381f9):
     for threshold in (0,2):
@@ -339,19 +380,28 @@ for key in (0x6235ef26af73e7dc,0x661fa0711fde2827,0xc2ad4110e74bb6e5,0xf13a0e5ab
         monitor.set_video_clips([ClipKey(key)],True)
         actual=transmitted(monitor.owner.video_playlist)
         check(actual.clip_keys[0].instance==key and actual.final_loop,'PC clip and loop')
-        check(actual.distortion_speed==0 and actual.mute_speed==2,'PC screen with original sound settings')
-check(d._video_counts['received']>d._video_counts['changed']>0 and not d._warnings,'video path active')
+        check(actual.distortion_speed==0 and actual.mute_speed==0,'PC screen with fast-forward audio fix')
+check(all(0<d._video_counts[k]<d._video_counts['received'] for k in ('audio','picture')) and not d._warnings,'audio and picture paths active')
 before_empty=d._video_counts.copy()
 monitor.set_video_clips()
 check(len(transmitted(monitor.owner.video_playlist).clip_keys)==0 and d._video_counts==before_empty,'empty screen does not count')
+check(transmitted(monitor.owner.video_playlist).SerializeToString()==base_video(monitor.owner.video_playlist).SerializeToString(),'stop playback unmodified')
 phase('screen, projection, channel change, append, loop and serialized protocol')
 d.status()
 check(any('ATIVO EM TODAS AS PARTIDAS' in line and '48.00' in line for line in commands_out),'global status')
-check(any('LongerDaysMod v1.0' in line for line in commands_out),'new name and version')
-check(any('Filtro de avanco rapido desativado' in line for line in commands_out),'video status')
+check(any('LongerDaysMod v1.1' in line for line in commands_out),'new name and version')
+check(any('Imagem ajustada:' in line and 'Audio ajustado: '+str(d._video_counts['audio']) in line for line in commands_out),'video and audio status')
+msg=N(clip_keys=[1],distortion_speed=2)
+hook=d._clear_video(lambda obj:msg)
+check(hook(tv.owner.video_playlist).distortion_speed==0 and 'audio de video' in d._warnings,'optional audio failure leaves picture working')
+del msg.distortion_speed
+msg.mute_speed=2
+msg.HasField=lambda key:False
+check(hook(tv.owner.video_playlist).mute_speed==0 and 'telas' in d._warnings,'optional video failure leaves audio working')
 gsm.stop_services()
 check(VideoPlaylist.get_protocol_msg is base_video,'restore playlist method')
 check(transmitted(tv.owner.video_playlist).distortion_speed==2,'restore normal client instructions')
+check(transmitted(tv.owner.video_playlist).SerializeToString()==base_video(tv.owner.video_playlist).SerializeToString(),'restore mute and sound replacement on shutdown')
 gsm.start_services(Save('   d48 Teste',320000))
 check(d._active(),d._reason)
 check(int(g.now())==320000,'honors existing raw tick')
@@ -385,6 +435,7 @@ check(int(g.now())==int(game.now()) and d._active(),'reload tagged')
 phase('isolated save/load + lot switch')
 check(not any(d._video_counts.values()),'screen counters reset each session')
 check(transmitted(tv.owner.video_playlist).distortion_speed==0,'clear filter after travel and reload')
+check(transmitted(tv.owner.video_playlist).mute_speed==0,'clear fast-forward mute after travel and reload')
 act=Interaction()
 def timed(cls,owner,mins):
     cond=cls()

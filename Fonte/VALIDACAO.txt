@@ -1,4 +1,4 @@
-LongerDaysMod 1.0 • Validação técnica fora do jogo
+LongerDaysMod 1.1 • Validação técnica fora do jogo
 
 Ambiente de referência
 
@@ -7,32 +7,38 @@ contém só longerdaysmod.pyc. O teste usa o importador de scripts do jogo
 na etapa de construção e carrega o arquivo instalável para os testes.
 Nenhum recurso da EA ou de mod de terceiros é redistribuído.
 
-Imagem
+Som e imagem
 
 VideoPlaylist.get_protocol_msg devolve uma mensagem VideoSetPlaylist.
-Quando a distorção começa acima da velocidade normal, a função do mod
-define distortion_speed como 0, a opção do jogo que desliga o efeito.
-Essa configuração vale para NORMAL e LIGHT_OVERLAY. Não há mudança no
-tipo de exibição, nos clipes, no áudio, nas repetições, na versão da lista,
-na fila, nos tempos das ações ou na velocidade da simulação por essa função.
-Ao sair da partida, o mod restaura os métodos que ainda controla.
+O mod processa mensagens com clipes em telas NORMAL e LIGHT_OVERLAY.
+Os limiares de som e imagem são independentes. Quando mute_speed é
+superior a NORMAL, a versão 1.1 restaura o padrão PAUSED (0) e retira
+o campo opcional speed_audio_clip_replacement. A mesma regra de limiar
+continua valendo para distortion_speed. O jogo controla a pausa.
+As listas originais, as ordens de parada, os clipes e os comandos de
+volume permanecem intactos. Ao sair da partida, o mod restaura os
+métodos que ainda controla.
 
 Os testes usam a construção de listas, os métodos de distribuição e as
 mensagens de protocolo da instalação local. Um leitor independente verifica
-o campo 6 e os identificadores de clipe nos bytes emitidos. Foram incluídos
+os campos 5, 6 e 7 e os identificadores nos bytes emitidos. Foram incluídos
 os identificadores de navegação, conversa, Blicblock e Sims Forever.
 O cenário verifica listas abertas em 1x antes de acelerar e listas iniciadas
 em velocidade rápida, troca de canal, adição e remoção de clipes, repetição,
-projeção e som. Serviços nativos e o receptor gráfico foram simulados.
+projeção e som. Há casos com mudo em 1x, sem efeito de imagem, com e sem
+substituição de áudio, e falhas isoladas de cada ajuste. Na comparação
+direta com a 1.0, para TV e telão com os dois limiares em SPEED2, o
+par (mute_speed, distortion_speed) passou de (2, 0) para (0, 0).
 
 Resultados e limites
 
-Foram executadas 1.845 verificações com 53 funções e métodos locais, além
+Foram executadas 3.090 verificações com 53 funções e métodos locais, além
 de 50 mil passos com pausas e mudanças de velocidade. As verificações
 incluem repetições. Os testes cobrem também progresso, duração das ações,
 horários de carreira, carga de partida, viagens e retorno ao menu.
-O teste não reproduz imagens, mede FPS ou executa o cliente do jogo.
-O efeito visual e a velocidade final de reprodução permanecem sem aferição.
+Os serviços nativos e o receptor de vídeo foram simulados. O teste não
+abre o jogo, reproduz áudio ou mede o ritmo de exibição dos vídeos.
+O resultado audiovisual final precisa de confirmação em uma partida.
 
 Para repetir, use Python 3.7 compatível com o bytecode do jogo. Extraia o
 ZIP fora de Mods e, na pasta que contém o instalável, execute

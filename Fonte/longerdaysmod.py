@@ -7,7 +7,7 @@ import math
 import time
 import sims4.commands as commands
 
-VERSION = '1.0'
+VERSION = '1.1'
 BASE = 25
 UNIT = 33
 TARGET = 48
@@ -17,7 +17,7 @@ DURATION = BASE * 86400.0 / (TARGET * 60000.0)
 RATE = 1.0 / DURATION
 _COUNTERS = ('tempos', 'taxas', 'pulsos', 'pausas', 'atrasos', 'fora de cena', 'aventuras')
 _counts = dict.fromkeys(_COUNTERS, 0)
-_video_counts = {'received': 0, 'changed': 0}
+_video_counts = {'received': 0, 'picture': 0, 'audio': 0}
 _warnings = set()
 _hooks = []
 _owned = False
@@ -52,29 +52,40 @@ def _watch_clock(original):
 def _clear_video(original):
     # A lista pode ser enviada em 1x e continuar tocando em 2 ou 3.
     # O cliente aplica o limiar ao mudar a velocidade, sem nova mensagem.
-    # Zero é o valor do jogo para nunca ativar o filtro de avanço rápido.
+    # O padrão do VideoComponent é PAUSED para ambos os limiares.
+    # O cliente continua silenciando a pausa por conta própria.
     from clock import ClockSpeedMode
     from objects.components.video import VideoDisplayType
     screens = (VideoDisplayType.NORMAL, VideoDisplayType.LIGHT_OVERLAY)
-    no_distortion = int(ClockSpeedMode.PAUSED)
+    disabled = int(ClockSpeedMode.PAUSED)
     normal = int(ClockSpeedMode.NORMAL)
 
     @functools.wraps(original)
     def video_message(self, *args, **kwargs):
         msg = original(self, *args, **kwargs)
-        if not _active() or getattr(self, 'display_type', None) not in screens:
+        if (not _active() or getattr(self, 'display_type', None) not in screens
+                or not getattr(msg, 'clip_keys', None)):
             return msg
+        # Alterar apenas a mensagem. A lista original pode ser reenviada
+        # após trocar o canal, anexar um clipe ou carregar outro lote.
+        _video_counts['received'] += 1
         try:
-            # Modificar apenas a mensagem de saída. Preservar a playlist,
-            # a projeção, os clipes, o áudio e efeitos que já existiam em 1x.
-            if msg.clip_keys:
-                _video_counts['received'] += 1
             if msg.distortion_speed > normal:
-                msg.distortion_speed = no_distortion
-                if msg.clip_keys:
-                    _video_counts['changed'] += 1
+                msg.distortion_speed = disabled
+                _video_counts['picture'] += 1
         except (AttributeError, TypeError, ValueError, OverflowError):
             _warnings.add('telas')
+        # O som e a imagem têm limiares independentes. Não ativar áudio
+        # que já estava mudo em 1x. Remover também o ruído de substituição
+        # associado ao avanço rápido, sem tocar no volume do usuário.
+        try:
+            if msg.mute_speed > normal:
+                msg.mute_speed = disabled
+                if msg.HasField('speed_audio_clip_replacement'):
+                    msg.ClearField('speed_audio_clip_replacement')
+                _video_counts['audio'] += 1
+        except (AttributeError, TypeError, ValueError, OverflowError):
+            _warnings.add('audio de video')
         return msg
     return video_message
 
@@ -343,7 +354,7 @@ def _setup_session():
     _restore()
     _warnings.clear()
     _counts.update(dict.fromkeys(_COUNTERS, 0))
-    _video_counts.update(received=0, changed=0)
+    _video_counts.update(dict.fromkeys(_video_counts, 0))
     _reason = 'Preparando o relogio.'
     try:
         _install()
@@ -408,10 +419,10 @@ def status(_connection=None):
     out('Ajustes desde a carga: ' + ' | '.join(k+' '+str(_counts[k]) for k in _COUNTERS))
     video_ready = any(key == 'get_protocol_msg' and getattr(obj, key, None) is fn
                       for obj, key, old, fn in _hooks)
-    if video_ready and 'telas' not in _warnings:
-        out('TV e PC | Filtro de avanco rapido desativado. Listas recebidas: {received} | Ajustadas: {changed}'.format(**_video_counts))
+    if video_ready:
+        out('TV e PC | Listas recebidas: {received} | Imagem ajustada: {picture} | Audio ajustado: {audio}'.format(**_video_counts))
     else:
-        out('TV e PC | Nao foi possivel confirmar o ajuste de video.')
+        out('TV e PC | Nao foi possivel confirmar o ajuste de video e audio.')
     if other or abs(minutes - TARGET) > 0.01:
         out('Outro mod pode ter alterado o ritmo. Teste sem outros mods de tempo.')
     if _warnings:
