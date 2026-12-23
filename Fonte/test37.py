@@ -268,12 +268,35 @@ def transmitted(playlist):
     if 7 in wire:assert wire[7]==actual.speed_audio_clip_replacement
     assert [dict(wire_fields(k))[3] for f,k in fields if f==2]==[c.instance for c in actual.clip_keys]
     return actual
+class AnimationRoot:
+    def _soft_stop(self):return True
+class AnimationSleepElement(AnimationRoot):pass
+mod('animation.animation_sleep_element',AnimationSleepElement=AnimationSleepElement)
+load(AnimationSleepElement,'animation/animation_sleep_element','__init__ _run_gen _soft_stop')
+AnimationSleepElement.__init__.__defaults__=(True,())
+elements=N(SleepElement=lambda span:span,SoftSleepElement=lambda span:span)
+def simulate_child(timeline, sequence):
+    timeline.now+=sequence
+    yield sequence
+element_utils=N(run_child=simulate_child,sleep_until_next_tick_element=lambda:TimeSpan(1))
+build_animation_drift_monitor_sequence=lambda element,sequence:sequence
+# Return intervals requested by the real game generator. The renderer is not simulated.
+def anim_delays(clip,repeat=False):
+    timeline=N(now=DateAndTime(0))
+    phases=clip._run_gen(timeline)
+    if repeat:
+        result=[next(phases) for _ in range(4)]
+        clip._soft_stop()
+        assert not list(phases)
+    else:
+        result=list(phases)
+    return [t.in_real_world_seconds()/g.current_clock_speed_scale() for t in result]
 base_video=VideoPlaylist.get_protocol_msg
 sys.path.insert(0,os.path.join(base_dir,'LongerDaysMod.ts4script'))
 import longerdaysmod as d
 assert '.ts4script' in d.__file__
-assert d.VERSION=='1.1'
-assert set(registered)=={'longerdaysmod.status','longerdaysmod.medir','dia48.status','dia48.medir'}
+assert d.VERSION=='1.2'
+assert set(registered)=={'longerdaysmod.status','longerdaysmod.medir','longerdaysmod.animacoes','dia48.status','dia48.medir'}
 assert registered['dia48.status'] is registered['longerdaysmod.status']
 assert registered['dia48.medir'] is registered['longerdaysmod.medir']
 checks=0
@@ -305,7 +328,7 @@ d.status()
 check('ATIVO EM TODAS' not in commands_out[-1],'status inactive')
 stop()
 check(gsm.start_services(Save('Minha familia'))==123,'preserve return')
-check(d._active() and sent[-1].endswith(' 33'),'untagged game')
+check(d._active() and sent[-1].endswith(' 25'),'untagged game')
 check(advance(2880000)==dt.sim_ticks_per_day(),'48 minutes without prefix')
 def client_message(playlist):
     expected=base_video(playlist)
@@ -389,7 +412,7 @@ check(transmitted(monitor.owner.video_playlist).SerializeToString()==base_video(
 phase('screen, projection, channel change, append, loop and serialized protocol')
 d.status()
 check(any('ATIVO EM TODAS AS PARTIDAS' in line and '48.00' in line for line in commands_out),'global status')
-check(any('LongerDaysMod v1.1' in line for line in commands_out),'new name and version')
+check(any('LongerDaysMod v1.2' in line for line in commands_out),'new name and version')
 check(any('Imagem ajustada:' in line and 'Audio ajustado: '+str(d._video_counts['audio']) in line for line in commands_out),'video and audio status')
 msg=N(clip_keys=[1],distortion_speed=2)
 hook=d._clear_video(lambda obj:msg)
@@ -405,9 +428,9 @@ check(transmitted(tv.owner.video_playlist).SerializeToString()==base_video(tv.ow
 gsm.start_services(Save('   d48 Teste',320000))
 check(d._active(),d._reason)
 check(int(g.now())==320000,'honors existing raw tick')
-check(sent[-1]=='clock._set_milliseconds_per_sim_second 33','client unit')
-check(dt.sim_ticks_per_day()==2851200,'day units')
-for mode,expected in ((0,0),(1,.99),(2,2.97),(3,6.93),(4,10),(5,35.64)):
+check(sent[-1]=='clock._set_milliseconds_per_sim_second 25','client unit')
+check(dt.sim_ticks_per_day()==2160000,'day units')
+for mode,expected in ((0,0),(1,.75),(2,2.25),(3,5.25),(4,10),(5,27)):
     close(g._clock_speed_to_scale(mode),expected,'speed')
 check(advance(2880000)-320000==dt.sim_ticks_per_day(),'mod day 48 min')
 g._clock_speed=0
@@ -416,7 +439,7 @@ g.tick_game_clock(2880900)
 check(still==int(g.now()),'pause')
 g._clock_speed=1
 g.tick_game_clock(2881900)
-check(int(g.now())-still==990,'resume')
+check(int(g.now())-still==750,'resume')
 phase('real clock code, complete days, pauses + other speeds')
 saved=Save('D48 Vini')
 ts.sim_now=g.now()
@@ -426,7 +449,7 @@ game=g
 gsm.service_manager.allow_shutdown=False
 gsm.stop_services()
 gsm.start_services(Save('carga de viagem'))
-check(d._active() and g is game and len(d._hooks)==10,'travel no double hook')
+check(d._active() and g is game and len(d._hooks)==11,'travel no double hook')
 gsm.service_manager.allow_shutdown=True
 gsm.stop_services()
 check(dt.REAL_MILLISECONDS_PER_SIM_SECOND==25 and len(d._hooks)==0,'restore')
@@ -448,7 +471,7 @@ for cls in (TimeBasedCondition,TimedEventCondition):
     for minutes in (1,2,3,5,7.5,8,10,20,45,60,120,750):
         obj=timed(cls,act,minutes)
         original=minutes*1.5
-        close(obj._handle.span.in_real_world_seconds()/.99,original,'real time',.0011)
+        close(obj._handle.span.in_real_world_seconds()/.75,original,'real time',.0011)
         close(obj.get_time_until_satisfy(act)[0],obj._handle.span.in_minutes(),'display duration matches actual alarm')
         check(obj._interval==minutes,'untouched original interval')
         span=obj._handle.span.in_ticks()
@@ -467,14 +490,14 @@ for cls in (TimeBasedCondition,TimedEventCondition):
             cond._handle.span=TimeSpan(remaining)
             fraction,rate=display(cond)
             close(fraction,1.0-min(total,max(0,remaining))/total,'progress precision')
-            close(rate,1980/total,'progress rate')
+            close(rate,1500/total,'progress rate')
             check(remaining<=0 or fraction<1,'no premature completion')
         cond._handle=None
         check(display(cond)==(None,None),'missing alarm')
         cond._satisfied=True
         close(display(cond)[0],1,'completed, removed alarm')
 brief=timed(TimeBasedCondition,act,2)
-brief._handle.span=TimeSpan(brief._handle.span.in_ticks()-1089)
+brief._handle.span=TimeSpan(brief._handle.span.in_ticks()-825)
 close(display(brief)[0],1.1/3,'regression 1.1s out of 3s')
 phase('fractional progress, missing and completed alarms')
 def element(who,cls=PeriodicStatisticChangeElement):
@@ -537,7 +560,7 @@ for duration in (5,330,750):
     check(prog._start_statistic_gains(),'progressive started')
     close(100/prog.test_mods[actor][NStat]*2,duration*1.5,'progressive goal no stacking')
     check(not prog._operations_on_alarm,'no duplication')
-    close(prog._alarm_handle.span.in_real_world_seconds()/.99,7.5,'pulse timing')
+    close(prog._alarm_handle.span.in_real_world_seconds()/.75,7.5,'pulse timing')
 one=StatisticChangeOp(5.6,'Actor','hygiene')
 two=StatisticChangeOp(3,'Actor','one_shot')
 two.periodic_change_behavior=3
@@ -586,7 +609,43 @@ for who,seconds in ((act,15),(CareerSuperInteraction(),20),(None,20)):
     close(effective(adv._alarm_handle.span),seconds,'adventure')
 close(effective(adventure.add_alarm(None,clock.interval_in_sim_minutes(10),None).span),20,'other alarms')
 check(all(d._counts.values()) and all(d._video_counts.values()) and not d._warnings,'all eight paths')
-phase('mixer deadlines + real-time animation interval')
+audition=Interaction()
+audition.guid64=197611
+audition_hole=RabbitHole()
+audition_hole.guid64=197610
+close(audition_hole._get_duration().in_minutes(),10,'scheduled audition')
+for parent in (audition,CareerSuperInteraction()):
+    child=Interaction()
+    child.super_interaction=parent
+    mix.super_interaction=parent
+    sim.set_sub_action_lockout(mix)
+    close((sim._mixers_locked_out['eat']-ts.sim_now).in_minutes(),dur,'scheduled mixer')
+    for protected in (parent,child):
+        close(timed(TimeBasedCondition,protected,12)._handle.span.in_minutes(),12,'appointment timer')
+        close(element(protected)._alarm_interval,5,'appointment pulse')
+        linked=RabbitHole()
+        linked._selected_affordance_for_sim[11]=protected
+        close(linked._get_duration().in_minutes(),10,'appointment linked to parent')
+phase('mixer deadlines and scheduled career activities')
+asset=(object(),)
+for mode,divisor in [(1,1),(2,3),(3,7),(5,36)]:
+    g._clock_speed=mode
+    clip=AnimationSleepElement(10,2,0,True,asset)
+    check(clip._arbs is asset,'original request objects')
+    check(anim_delays(clip)==[10/divisor,2/divisor],'animation delays')
+    clip=AnimationSleepElement(1.2,0,0.4,arbs=asset)
+    for delay,nominal in zip(anim_delays(clip,True),[1.2,0.4,0.4,0.4]):
+        close(delay,nominal/divisor,'repeat until soft stop',.0014)
+g._clock_speed=1
+check(AnimationSleepElement(7,0,0)._duration_must_run==7,'no request')
+check(AnimationSleepElement(0,0,.001,arbs=asset)._duration_repeat==.001,'keep one tick')
+check(AnimationSleepElement(0,0,0,arbs=asset)._duration_must_run==0,'zero')
+d.animations()
+check(AnimationSleepElement(10,0,0,arbs=asset)._duration_must_run==10,'animation opt out')
+check(g.current_clock_speed_scale()==.75 and dt.sim_ticks_per_day()==2160000,'opt out leaves calendar alone')
+d.animations()
+check(AnimationSleepElement(10,0,0,arbs=asset)._duration_must_run==7.5,'opt in')
+phase('animation waits, optional time, repeated cycles and opt out')
 d.status()
 check(any('48.00' in line for line in commands_out),'status')
 seq=iter([10,130])
@@ -614,6 +673,7 @@ check(adventure.add_alarm is add_alarm,'restore adventure alias')
 close(effective(RabbitHole()._get_duration()),15,'restore offscreen')
 check(dt.REAL_MILLISECONDS_PER_SIM_SECOND==25 and not d._active(),'switch to normal')
 check(element(act)._alarm_interval==5,'no change after teardown')
+check(anim_delays(AnimationSleepElement(10,2,0,arbs=asset))==[10,2],'native baseline animation')
 stop()
 dt.REAL_MILLISECONDS_PER_SIM_SECOND=40
 gsm.start_services(saved)
@@ -628,7 +688,7 @@ gsm.stop_services()
 Sim.set_sub_action_lockout=missing
 for i in range(6):
     gsm.start_services(saved)
-    check(len(d._hooks)==10 and d._active(),'reattach')
+    check(len(d._hooks)==11 and d._active(),'reattach')
     gsm.stop_services()
     check(len(d._hooks)==0 and dt.REAL_MILLISECONDS_PER_SIM_SECOND==25,'shutdown restoration')
 phase('diagnostics, conflicts, fallback and six reloads')
@@ -644,8 +704,8 @@ dtmethod(dt,'create_date_and_time')
 old_start_time=GameClock.NEW_GAME_START_TIME
 GameClock.NEW_GAME_START_TIME=staticmethod(lambda:dt.create_date_and_time(0,8,0))
 gsm.start_services(None)
-check(int(g.now())==8*3600*33,'new game start configured using the new time unit')
-check(advance(120000)==9*3600*33,'new game reaches 09:00 in 120s')
+check(int(g.now())==8*3600*25,'new game start configured in native units')
+check(advance(120000)==9*3600*25,'new game reaches 09:00 in 120s')
 gsm.stop_services()
 GameClock.NEW_GAME_START_TIME=staticmethod(old_start_time)
 class NoName:
@@ -656,7 +716,7 @@ class NoName:
 
 for source in [None, NoName(), Save(''), Save('  '), Save('Controle'), Save('D48'), Save('Familia 42')]:
     gsm.start_services(save_slot_data=source)
-    check(d._active() and len(d._hooks)==10,'new game or arbitrary name')
+    check(d._active() and len(d._hooks)==11,'new game or arbitrary name')
     check(advance(2880000)==dt.sim_ticks_per_day(),'48 min regardless of slot')
     check(GameClock.save is save_ref and not d._warnings,'no save hook')
     gsm.stop_services()
@@ -664,14 +724,14 @@ for source in [None, NoName(), Save(''), Save('  '), Save('Controle'), Save('D48
 for label in ('D48 Comparacao','Controle Comparacao'):
     gsm.start_services(Save(label,963133))
     check(d._active() and int(g.now())==963133,'same starting time')
-    check(dt.REAL_MILLISECONDS_PER_SIM_SECOND==33,'same time unit')
+    check(dt.REAL_MILLISECONDS_PER_SIM_SECOND==25,'same time unit')
     clone=copy_slot('Copia',7)
     check(clone.slot_name=='Copia','leave copied name alone')
     gsm.stop_services()
 for i in range(25):
     gsm.start_services(clone)
     check(d._active() and int(g.now())==963133,'copy reload with same epoch')
-    check(GameClock.save is save_ref and dt.REAL_MILLISECONDS_PER_SIM_SECOND==33,'restore and retain units')
+    check(GameClock.save is save_ref and dt.REAL_MILLISECONDS_PER_SIM_SECOND==25,'restore and retain units')
     label=['Nova partida', 'D48 Teste','', '  familia  ', 'Caf\u00e9 \U0001F31E'][i%5]
     clone=copy_slot(label,clone.slot_id)
     check(clone.slot_name==label,'arbitrary new name')
@@ -721,9 +781,10 @@ for i in range(50000):
     g._clock_speed=mode=prng.choice((0,1,2,3,5))
     millis=prng.randint(1,210)
     wall_ms+=millis
-    expected_delta+=millis*{0:0,1:1,2:3,3:7,5:36}[mode]*99
+    expected_delta+=millis*{0:0,1:1,2:3,3:7,5:36}[mode]*75
     g.tick_game_clock(wall_ms)
     assert abs((int(g.now())-963133)*100-expected_delta)<=50
 gsm.stop_services()
 print('50000 variable time steps and speed changes, error <= 0.5 tick')
 print('TOTAL',checks,'checks,',len(loaded),'bound EA methods; no live game.')
+

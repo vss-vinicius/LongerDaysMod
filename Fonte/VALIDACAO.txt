@@ -1,49 +1,57 @@
-LongerDaysMod 1.1 • Validação técnica fora do jogo
+LongerDaysMod 1.2 • Validação fora do jogo
 
-Ambiente de referência
+Referência local do The Sims 4 para PC 1.130.60.1030, Python 3.7.0.
+O script contém apenas longerdaysmod.pyc. O importador do jogo e o
+zipimport reconheceram o módulo. Os testes usam métodos presentes na
+instalação do jogador e simulam os serviços externos necessários.
+O pacote não inclui recursos da EA nem arquivos de partidas.
 
-The Sims 4 para PC 1.130.60.1030 e Python 3.7.0. O arquivo .ts4script
-contém só longerdaysmod.pyc. O teste usa o importador de scripts do jogo
-na etapa de construção e carrega o arquivo instalável para os testes.
-Nenhum recurso da EA ou de mod de terceiros é redistribuído.
+Causa e correção
 
-Som e imagem
+Nas versões anteriores, os turnos e os horários de despertar podiam
+ser definidos antes da troca de 25 para 33 ticks por segundo Sim.
+Um turno às 08h da segunda-feira passava a ser lido como 00h14.
+A versão 1.2 mantém a unidade de 25 durante todo o ciclo de vida do jogo.
+Um dia tem 2.160.000 ticks, com avanço de 0,75 tick por milissegundo
+real em velocidade normal. Assim, cada dia leva 2.880 segundos.
+Não há recálculo de datas salvas nem interceptação de alarmes globais.
 
-VideoPlaylist.get_protocol_msg devolve uma mensagem VideoSetPlaylist.
-O mod processa mensagens com clipes em telas NORMAL e LIGHT_OVERLAY.
-Os limiares de som e imagem são independentes. Quando mute_speed é
-superior a NORMAL, a versão 1.1 restaura o padrão PAUSED (0) e retira
-o campo opcional speed_audio_clip_replacement. A mesma regra de limiar
-continua valendo para distortion_speed. O jogo controla a pausa.
-As listas originais, as ordens de parada, os clipes e os comandos de
-volume permanecem intactos. Ao sair da partida, o mod restaura os
-métodos que ainda controla.
+Agenda semanal e despertar
 
-Os testes usam a construção de listas, os métodos de distribuição e as
-mensagens de protocolo da instalação local. Um leitor independente verifica
-os campos 5, 6 e 7 e os identificadores nos bytes emitidos. Foram incluídos
-os identificadores de navegação, conversa, Blicblock e Sims Forever.
-O cenário verifica listas abertas em 1x antes de acelerar e listas iniciadas
-em velocidade rápida, troca de canal, adição e remoção de clipes, repetição,
-projeção e som. Há casos com mudo em 1x, sem efeito de imagem, com e sem
-substituição de áudio, e falhas isoladas de cada ajuste. Na comparação
-direta com a 1.0, para TV e telão com os dois limiares em SPEED2, o
-par (mute_speed, distortion_speed) passou de (2, 0) para (0, 0).
+calendar37.py executou 17.903 verificações contando controles e repetições.
+O teste inclui horários definidos antes da partida e após o carregamento,
+duas sessões, quatro semanas de referência, dias úteis, virada de semana,
+escola, atividades extracurriculares, expediente, turnos noturnos, avisos,
+aulas, início e fim de semestre e o despertar antes do compromisso.
+As entradas de teste são exemplos. As rotinas de agenda, carreira, alarme,
+semestre e despertar são da instalação local. A agenda pré-carregada
+reproduziu o erro de segunda às 00h14 na 1.1 e passou às 08h na 1.2.
 
-Resultados e limites
+Ações e relógio
 
-Foram executadas 3.090 verificações com 53 funções e métodos locais, além
-de 50 mil passos com pausas e mudanças de velocidade. As verificações
-incluem repetições. Os testes cobrem também progresso, duração das ações,
-horários de carreira, carga de partida, viagens e retorno ao menu.
-Os serviços nativos e o receptor de vídeo foram simulados. O teste não
-abre o jogo, reproduz áudio ou mede o ritmo de exibição dos vídeos.
-O resultado audiovisual final precisa de confirmação em uma partida.
+test37.py executou 3.136 verificações contando controles e repetições.
+Inclui dias completos, pausas, troca de velocidade, salvamento simulado,
+viagens, menus, conflitos de relógio e reativação sem prefixo.
+Outros 50 mil passos de relógio variaram o ritmo, com erro de até meio tick.
+Os testes comparam as durações reais de temporizadores, atividades fora
+de cena, progresso e esperas de animação. Eles verificam a proteção das
+interações de carreira, das ações secundárias e das audições de ator.
+Listas de TV e computador são testadas pelas mensagens de som e imagem.
 
-Para repetir, use Python 3.7 compatível com o bytecode do jogo. Extraia o
-ZIP fora de Mods e, na pasta que contém o instalável, execute
+Limites
+
+O teste confere as esperas da simulação. O cliente do jogo controla os
+movimentos, as transições, os trajetos e a reprodução do som e do vídeo.
+Não houve teste visual em partida nem cobertura exaustiva de expansões,
+mods de terceiros ou compromissos criados antes da atualização.
+
+Como repetir
+
+Extraia o ZIP fora da pasta Mods. Use Python 3.7 compatível com o jogo.
+A partir da pasta que contém o script, ajuste o caminho do jogo e execute
 
 python Fonte\test37.py "CAMINHO DO JOGO\Data\Simulation\Gameplay\simulation.zip"
+python Fonte\calendar37.py "CAMINHO DO JOGO\Data\Simulation\Gameplay\simulation.zip" LongerDaysMod.ts4script Fonte\test37.py
 
-O roteiro procura core.zip e Game\Bin\Python\generated.zip na mesma
-instalação. Ele não abre saves nem inicia o The Sims 4.
+Os testes procuram core.zip e Game\Bin\Python\generated.zip na mesma
+instalação. Não iniciam o jogo e não acessam arquivos de partidas.

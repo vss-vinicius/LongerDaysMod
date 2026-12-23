@@ -7,14 +7,21 @@ import math
 import time
 import sims4.commands as commands
 
-VERSION = '1.1'
+VERSION = '1.2'
 BASE = 25
-UNIT = 33
 TARGET = 48
-# 86.400 segundos Sim x 33 ms / 0,99 = 2.880.000 ms.
-SCALE = UNIT * 86400.0 / (TARGET * 60000.0)
-DURATION = BASE * 86400.0 / (TARGET * 60000.0)
+# As agendas semanais e os horários de despertar já foram carregados quando
+# game_services inicia. Mantenha a mesma unidade em todo o jogo, até no menu.
+# 86.400 segundos Sim x 25 ms / 0,75 = 2.880.000 ms reais em 1x.
+SCALE = BASE * 86400.0 / (TARGET * 60000.0)
+DURATION = SCALE
 RATE = 1.0 / DURATION
+_animation_waits = True
+_animation_count = 0
+# A audição de ator é agendada pelo calendário, mas não herda as classes
+# de carreira. IDs do compromisso e da interação em Rumo à Fama.
+_AUDITION_HOLE = 197610
+_AUDITION_ACTION = 197611
 _COUNTERS = ('tempos', 'taxas', 'pulsos', 'pausas', 'atrasos', 'fora de cena', 'aventuras')
 _counts = dict.fromkeys(_COUNTERS, 0)
 _video_counts = {'received': 0, 'picture': 0, 'audio': 0}
@@ -31,12 +38,18 @@ _career = ()
 
 
 def _active():
-    return _owned and _dt.REAL_MILLISECONDS_PER_SIM_SECOND == UNIT
+    return _owned and _dt.REAL_MILLISECONDS_PER_SIM_SECOND == BASE
 
 
 def _action(value):
-    # Deixar jornadas escolares e de trabalho sob controle do calendário.
-    return value is not None and not isinstance(value, _career)
+    if value is None:
+        return False
+    # Uma interação secundária pode pertencer a uma jornada de trabalho.
+    for owner in (value, getattr(value, 'super_interaction', None)):
+        if (isinstance(owner, _career) or getattr(owner, 'guid64', None) == _AUDITION_ACTION
+                or (isinstance(owner, type) and issubclass(owner, _career))):
+            return False
+    return True
 
 
 def _watch_clock(original):
@@ -92,6 +105,25 @@ def _clear_video(original):
 
 def _positive(value):
     return type(value) in (int, float) and value > 0 and math.isfinite(value)
+
+
+def _animation_timing(original):
+    # O jogo converte estas esperas em ticks da simulação mesmo quando
+    # a duração do clipe foi informada em segundos reais. A compensação
+    # é local ao elemento. Não alterar o ARB nem o relógio de tempo real.
+    @functools.wraps(original)
+    def init(self, duration_must_run, duration_interrupt, duration_repeat,
+             enable_optional_sleep_time=True, arbs=()):
+        global _animation_count
+        times = (duration_must_run, duration_interrupt, duration_repeat)
+        if (_animation_waits and _active() and arbs
+                and all(t == 0 or _positive(t) for t in times)
+                and any(times)):
+            # Não criar esperas de zero ticks em ciclos de repetição.
+            times = tuple(max(0.001, t * DURATION) if t >= 0.001 else t for t in times)
+            _animation_count += 1
+        return original(self, *times, enable_optional_sleep_time=enable_optional_sleep_time, arbs=arbs)
+    return init
 
 
 def _timed_interval(condition):
@@ -150,7 +182,7 @@ def _progress(original):
                     return None, None, None
                 left = alarm.get_remaining_time().in_ticks()
             done = 1.0 - min(total, max(0, left)) / total
-            actual = total / (60.0 * UNIT)
+            actual = total / (60.0 * BASE)
             return actual, done, 1.0 / actual
         except (AttributeError, TypeError, ValueError, ArithmeticError):
             _warnings.add('progresso')
@@ -176,12 +208,13 @@ def _offscreen(original):
         # _get_duration calcula apenas uma nova duração. A EA trata
         # alarmes já ativos e tempo restante de uma carga separadamente.
         if (not _active() or span is None or isinstance(self, CareerRabbitHole)
-                or getattr(self, '_career_uid', None) is not None):
+                or getattr(self, '_career_uid', None) is not None
+                or getattr(self, 'guid64', None) == _AUDITION_HOLE):
             return span
         selected = getattr(self, '_selected_affordance_for_sim', None)
         if hasattr(selected, 'get'):
             action = selected.get(getattr(self, 'sim_id', None))
-            if isinstance(action, _career) or (isinstance(action, type) and issubclass(action, _career)):
+            if action is not None and not _action(action):
                 return span
         return _shorter(span, 'fora de cena')
     return duration
@@ -248,7 +281,8 @@ def _offsets(original):
 def _mixers(original):
     @functools.wraps(original)
     def lockout(self, *args, **kwargs):
-        if not _active():
+        mixer = args[0] if args else kwargs.get('mixer_interaction')
+        if not _active() or not _action(mixer):
             return original(self, *args, **kwargs)
         timers = getattr(self, '_mixers_locked_out', None)
         if not isinstance(timers, dict):
@@ -273,8 +307,6 @@ def _mixers(original):
 def _restore():
     global _owned, _watch
     _watch = None
-    if _active():
-        _dt.REAL_MILLISECONDS_PER_SIM_SECOND = BASE
     _owned = False
     while _hooks:
         obj, key, saved, replacement = _hooks.pop()
@@ -324,6 +356,7 @@ def _install():
     # Somente a referência de adventure é trocada, nunca alarms.add_alarm.
     for module, cls, key, factory, label in (
             ('rabbit_hole.rabbit_hole', 'RabbitHole', '_get_duration', _offscreen, 'fora de cena'),
+            ('animation.animation_sleep_element', 'AnimationSleepElement', '__init__', _animation_timing, 'animacoes'),
             ('interactions.utils.adventure', None, 'add_alarm', _adventure_alarm, 'aventuras'),
             ('objects.components.video', 'VideoPlaylist', 'get_protocol_msg', _clear_video, 'telas')):
         try:
@@ -343,15 +376,15 @@ def _install():
         obj, key, saved, replacement = item
         setattr(obj, key, replacement)
         _hooks.append(item)
-    # GameClock.__init__ transmite esta unidade ao cliente antes de iniciar o mundo.
-    _dt.REAL_MILLISECONDS_PER_SIM_SECOND = UNIT
     _owned = True
     _reason = 'Ativo'
 
 
 def _setup_session():
-    global _reason
+    global _reason, _animation_waits, _animation_count
     _restore()
+    _animation_count = 0
+    _animation_waits = True
     _warnings.clear()
     _counts.update(dict.fromkeys(_COUNTERS, 0))
     _video_counts.update(dict.fromkeys(_video_counts, 0))
@@ -416,6 +449,10 @@ def status(_connection=None):
     minutes = _dt.sim_ticks_per_day() / (60000.0 * speed) if speed else 0.0
     other = any(getattr(obj, key, None) is not fn for obj, key, old, fn in _hooks)
     out('LongerDaysMod v{} | ATIVO EM TODAS AS PARTIDAS | Dia calculado em 1x: {:.2f} min'.format(VERSION, minutes))
+    out('Calendario nativo | {} ticks por segundo Sim'.format(_dt.REAL_MILLISECONDS_PER_SIM_SECOND))
+    if 'animacoes' not in _warnings:
+        out('Esperas de animacao | Ajuste {} | Total: {}'.format(
+            'ligado' if _animation_waits else 'desligado', _animation_count))
     out('Ajustes desde a carga: ' + ' | '.join(k+' '+str(_counts[k]) for k in _COUNTERS))
     video_ready = any(key == 'get_protocol_msg' and getattr(obj, key, None) is fn
                       for obj, key, old, fn in _hooks)
@@ -428,6 +465,18 @@ def status(_connection=None):
     if _warnings:
         out('Cobertura parcial: ' + ', '.join(sorted(_warnings)))
     out('Use longerdaysmod.medir duas vezes para cronometrar um trecho da partida.')
+
+
+@commands.Command('longerdaysmod.animacoes', command_type=commands.CommandType.Live)
+def animations(_connection=None):
+    global _animation_waits
+    out = commands.CheatOutput(_connection)
+    if not _active() or 'animacoes' in _warnings:
+        out('Ajuste de animacoes indisponivel nesta sessao.')
+        return
+    _animation_waits = not _animation_waits
+    out('Ajuste de esperas {} para novas animacoes nesta sessao.'.format(
+        'ligado' if _animation_waits else 'desligado'))
 
 
 @commands.Command('longerdaysmod.medir', 'dia48.medir', command_type=commands.CommandType.Live)
